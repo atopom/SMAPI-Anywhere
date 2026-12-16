@@ -37,3 +37,18 @@ src/SMAPI.Web/Properties/ServiceDependencies
 
 # macOS
 .DS_Store
+
+# Android
+src/SMAPI.Tests
+src/SMAPI.ModBuildConfig
+src/SMAPI.ModBuildConfig.Analyzer.Tests
+src/SMAPI.Mods.ConsoleCommands
+src/SMAPI.Mods.SaveBackup
+/src/PackSMAPIZip/PackSMAPIZip BinOutput.lnk
+
+# local agent/tooling state
+/.zcode/
+/tmp/
+
+# packed SMAPI zips from PackSMAPIZip
+/Artifacts/

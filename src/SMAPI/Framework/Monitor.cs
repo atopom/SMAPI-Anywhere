@@ -2,13 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using StardewModdingAPI.Android.Logging;
 using StardewModdingAPI.Framework.Logging;
 using StardewModdingAPI.Internal.ConsoleWriting;
 
 namespace StardewModdingAPI.Framework;
 
 /// <summary>Encapsulates monitoring and logic for a given module.</summary>
-internal class Monitor : IMonitor
+internal partial class Monitor : IMonitor
 {
     /*********
     ** Fields
@@ -34,6 +35,7 @@ internal class Monitor : IMonitor
     /// <summary>Get the screen ID that should be logged to distinguish between players in split-screen mode, if any.</summary>
     private readonly Func<int?> GetScreenIdForLog;
 
+    public readonly object _lock = new object();
 
     /*********
     ** Accessors
@@ -53,11 +55,14 @@ internal class Monitor : IMonitor
     /// <summary>The current log level for contextual info that's relevant to the <see cref="ForceLogContext"/> flag.</summary>
     public static LogLevel ContextLogLevel => Monitor.ForceLogContext ? LogLevel.Info : LogLevel.Trace;
 
+    /// <summary>The backing field for <see cref="IsVerbose"/>.</summary>
+    private bool IsVerboseImpl;
+
     /// <inheritdoc />
     public bool IsVerbose
     {
-        get => field || Monitor.ForceVerboseLoggingForAll || Monitor.ForceVerboseLogging.Contains(this.ModId);
-        set => field = value;
+        get => this.IsVerboseImpl || Monitor.ForceVerboseLoggingForAll || Monitor.ForceVerboseLogging.Contains(this.ModId);
+        set => this.IsVerboseImpl = value;
     }
 
     /// <summary>Whether to show the full log stamps (with time/level/logger) in the console. If false, shows a simplified stamp with only the logger.</summary>
@@ -102,30 +107,43 @@ internal class Monitor : IMonitor
     /// <inheritdoc />
     public void LogOnce(string message, LogLevel level = LogLevel.Trace)
     {
-        if (this.LogOnceCache.Add(new LogOnceCacheKey(message, level)))
-            this.LogImpl(this.Source, message, (ConsoleLogLevel)level);
+        lock (this._lock)
+        {
+            if (this.LogOnceCache.Add(new LogOnceCacheKey(message, level)))
+                this.LogImpl(this.Source, message, (ConsoleLogLevel)level);
+        }
     }
 
     /// <inheritdoc />
     public void VerboseLog(string message)
     {
-        if (this.IsVerbose)
-            this.Log(message);
+        lock (this._lock)
+        {
+            if (this.IsVerbose)
+                this.Log(message);
+        }
     }
 
     /// <inheritdoc />
     public void VerboseLog([InterpolatedStringHandlerArgument("")] ref VerboseLogStringHandler message)
     {
-        if (this.IsVerbose)
-            this.Log(message.ToString());
+        lock (this._lock)
+        {
+            if (this.IsVerbose)
+                this.Log(message.ToString());
+        }
     }
 
     /// <summary>Write a newline to the console and log file.</summary>
     internal void Newline()
     {
-        if (this.WriteToConsole)
-            Console.WriteLine();
-        this.LogFile.WriteLine("");
+        lock (this._lock)
+        {
+            if (this.WriteToConsole)
+                Console.WriteLine();
+            this.LogFile.WriteLine("");
+            AndroidLog.Write("");
+        }
     }
 
     /// <summary>Log a fatal error message.</summary>
@@ -139,9 +157,13 @@ internal class Monitor : IMonitor
     /// <param name="input">The user input to log.</param>
     internal void LogUserInput(string input)
     {
-        // user input already appears in the console, so just need to write to file
-        string prefix = this.GenerateMessagePrefix(this.Source, (ConsoleLogLevel)LogLevel.Info);
-        this.LogFile.WriteLine($"{prefix} $>{input}");
+        lock (this._lock)
+        {
+            // user input already appears in the console, so just need to write to file
+            string prefix = this.GenerateMessagePrefix(this.Source, (ConsoleLogLevel)LogLevel.Info);
+            this.LogFile.WriteLine($"{prefix} $>{input}");
+            AndroidLog.Write($"{prefix} $>{input}");
+        }
     }
 
 
@@ -154,18 +176,29 @@ internal class Monitor : IMonitor
     /// <param name="level">The log level.</param>
     private void LogImpl(string source, string message, ConsoleLogLevel level)
     {
-        // generate message
-        string prefix = this.GenerateMessagePrefix(source, level);
-        string fullMessage = $"{prefix} {message}";
-        string consoleMessage = this.ShowFullStampInConsole ? fullMessage : $"[{source}] {message}";
+        lock (this._lock)
+        {
+            // generate message
+            string prefix = this.GenerateMessagePrefix(source, level);
+            string fullMessage = $"{prefix} {message}";
+            string consoleMessage = this.ShowFullStampInConsole ? fullMessage : $"[{source}] {message}";
 
-        // write to console
-        if (this.WriteToConsole && (this.ShowTraceInConsole || level != ConsoleLogLevel.Trace || Monitor.ForceVerboseLoggingForAll || Monitor.ForceVerboseLogging.Contains(this.ModId)))
-            this.ConsoleWriter.WriteLine(consoleMessage, level);
+            // write to console
+            if (this.WriteToConsole && (this.ShowTraceInConsole || level != ConsoleLogLevel.Trace || Monitor.ForceVerboseLoggingForAll || Monitor.ForceVerboseLogging.Contains(this.ModId)))
+                this.ConsoleWriter.WriteLine(consoleMessage, level);
 
-        // write to log file
-        this.LogFile.WriteLine(fullMessage);
+            // write to log file
+            this.LogFile.WriteLine(fullMessage);
+#if SMAPI_FOR_ANDROID
+            AndroidLog.Write(fullMessage);
+            lock (Monitor.AndroidLogLock)
+            {
+                Monitor.AndroidLogCallback?.Invoke(level, fullMessage);
+            }
+#endif
+        }
     }
+
 
     /// <summary>Generate a message prefix for the current time.</summary>
     /// <param name="source">The name of the mod logging the message.</param>

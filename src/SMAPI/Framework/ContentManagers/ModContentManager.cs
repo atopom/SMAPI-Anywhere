@@ -20,11 +20,12 @@ using StardewValley;
 using xTile;
 using xTile.Format;
 using xTile.Tiles;
+using static Java.Util.Jar.Attributes;
 
 namespace StardewModdingAPI.Framework.ContentManagers;
 
 /// <summary>A content manager which handles reading files from a SMAPI mod folder with support for unpacked files.</summary>
-internal sealed class ModContentManager : BaseContentManager
+internal sealed partial class ModContentManager : BaseContentManager
 {
     /*********
     ** Fields

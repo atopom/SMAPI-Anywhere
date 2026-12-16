@@ -56,11 +56,20 @@ using xTile.Display;
 using LanguageCode = StardewValley.LocalizedContentManager.LanguageCode;
 using MiniMonoModHotfix = MonoMod.Utils.MiniMonoModHotfix;
 using PathUtilities = StardewModdingAPI.Toolkit.Utilities.PathUtilities;
+using System.Security.Cryptography;
+using StardewValley.Characters;
+using StardewModdingAPI.Android.Loading;
+using StardewModdingAPI.Android.Platform;
+using StardewModdingAPI.Android.Threading;
+using Android.Views;
+using Android.App;
+using HarmonyLib;
+using static Android.Provider.CalendarContract;
 
 namespace StardewModdingAPI.Framework;
 
 /// <summary>The core class which initializes and manages SMAPI.</summary>
-internal class SCore : IDisposable
+internal partial class SCore : IDisposable
 {
     /*********
     ** Fields
@@ -175,6 +184,7 @@ internal class SCore : IDisposable
     internal static uint ProcessTicksElapsed { get; private set; }
 
 
+
     /*********
     ** Public methods
     *********/
@@ -217,11 +227,11 @@ internal class SCore : IDisposable
             this.LogManager.PressAnyKeyToExit();
         }
 #else
-            if (Constants.Platform == Platform.Windows)
-            {
-                this.Monitor.Log($"Oops! You're running {Constants.Platform}, but this version of SMAPI is for Windows. Please reinstall SMAPI to fix this.", LogLevel.Error);
-                this.LogManager.PressAnyKeyToExit();
-            }
+        if (Constants.Platform == Platform.Windows)
+        {
+            this.Monitor.Log($"Oops! You're running {Constants.Platform}, but this version of SMAPI is for Windows. Please reinstall SMAPI to fix this.", LogLevel.Error);
+            this.LogManager.PressAnyKeyToExit();
+        }
 #endif
     }
 
@@ -254,7 +264,11 @@ internal class SCore : IDisposable
 
             // check content integrity
             // we start this before initializing the game, in case content issues crash its initialization
+#if SMAPI_FOR_ANDROID
+            //no need to check
+#else
             Task.Run(this.LogContentIntegrityIssues);
+#endif
 
             // override game
             this.Multiplayer = new SMultiplayer(this.Monitor, this.EventManager, this.Toolkit.JsonHelper, this.ModRegistry, this.OnModMessageReceived, this.Settings.LogNetworkTraffic);
@@ -276,7 +290,12 @@ internal class SCore : IDisposable
 
                 onGameContentLoaded: this.OnInstanceContentLoaded,
                 onLoadStageChanged: this.OnLoadStageChanged,
+#if SMAPI_FOR_ANDROID
+                onGameUpdating: this.OnGameUpdateForModLoader,
+#else
+
                 onGameUpdating: this.OnGameUpdating,
+#endif
                 onPlayerInstanceUpdating: this.OnPlayerInstanceUpdating,
                 onPlayerInstanceRendered: this.OnRendered,
                 onGameExiting: this.OnGameExiting
@@ -298,7 +317,9 @@ internal class SCore : IDisposable
         }
 
         // log basic info
+#if !SMAPI_FOR_ANDROID
         this.LogManager.HandleMarkerFiles();
+#endif
         this.LogManager.LogSettingsHeader(this.Settings);
 
         // set window titles
@@ -306,6 +327,25 @@ internal class SCore : IDisposable
 
         // start game
         this.Monitor.Log("Waiting for game to launch...", LogLevel.Debug);
+
+#if SMAPI_FOR_ANDROID
+        try
+        {
+            var activity = GameActivity.Current;
+            var gameView = GameRunner.instance.Services.GetService<View>();
+            activity.SetContentView(gameView);
+
+            Console.WriteLine("try Game.Run()");
+            this.IsGameRunning = true;
+            StardewValley.Program.releaseBuild = true; // game's debug logic interferes with SMAPI opening the game window
+            this.Game.Run();
+            Console.WriteLine("done Game.Run()");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("error try game.run(): " + ex);
+        }
+#else
         try
         {
             this.IsGameRunning = true;
@@ -330,6 +370,7 @@ internal class SCore : IDisposable
             this.LogManager.PressAnyKeyToExit();
             this.Dispose(isError: true);
         }
+#endif
     }
 
     /// <summary>Get the core logger and monitor on behalf of the game.</summary>
@@ -398,6 +439,7 @@ internal class SCore : IDisposable
     }
 
 
+
     /*********
     ** Private methods
     *********/
@@ -457,6 +499,12 @@ internal class SCore : IDisposable
                 this.LogManager.PressAnyKeyToExit();
         }
 
+#if SMAPI_FOR_ANDROID
+        Console.WriteLine("start loading mods in background thread");
+        ModLoadCoordinator.State = ModLoadCoordinator.ModLoadState.Starting;
+        ModLoadCoordinator.ShowLogOverlay();
+        Task.Run(() =>
+#endif
         // load mods
         {
             this.Monitor.Log("Loading mod metadata...", LogLevel.Debug);
@@ -484,6 +532,11 @@ internal class SCore : IDisposable
                 this.Monitor.Log($"  Skipped {mod.GetRelativePathWithRoot()} (folder name starts with a dot).");
             mods = mods.Where(p => !p.IsIgnored).ToArray();
 
+#if SMAPI_FOR_ANDROID
+            // Android: skip mods disabled in '.smapi/settings.json'
+            mods = StardewModdingAPI.Android.ModLoading.DisabledModFilter.Apply(mods, this.Monitor);
+#endif
+
             // validate manifests
             resolver.ValidateManifests(mods, Constants.ApiVersion, Constants.GameVersion, toolkit.GetUpdateUrl, getFileLookup: this.GetFileLookup);
 
@@ -510,16 +563,27 @@ internal class SCore : IDisposable
             mods = resolver.ProcessDependencies(mods, modDatabase).ToArray();
             this.LoadMods(mods, this.Toolkit.JsonHelper, this.ContentCore, modDatabase);
 
+#if !SMAPI_FOR_ANDROID
             // check for software likely to cause issues
             this.CheckForSoftwareConflicts();
 
             // check for updates
             _ = this.CheckForUpdatesAsync(mods); // ignore task since the main thread doesn't need to wait for it
+#endif
 
             // register config menu with Generic Mod Config Menu
             if (this.Settings.EnableConfigMenu)
                 new GenericModConfigMenuIntegration(this.Monitor, this.Translator, () => this.Settings, this.ReloadSettings).Register(this.ModRegistry);
+
+#if SMAPI_FOR_ANDROID
+            ModLoadCoordinator.State = ModLoadCoordinator.ModLoadState.AwaitingConfirmation;
+#endif
         }
+
+#if SMAPI_FOR_ANDROID
+        // close task LoadMods
+        );
+#endif
 
         // update window titles
         this.UpdateWindowTitles();
@@ -529,6 +593,7 @@ internal class SCore : IDisposable
     private void OnGameInitialized()
     {
         // start SMAPI console
+
         if (this.Settings.ListenForConsoleInput)
         {
             new Thread(
@@ -536,7 +601,11 @@ internal class SCore : IDisposable
                     commandManager: this.CommandManager,
                     reloadTranslations: this.ReloadTranslations,
                     handleInput: input => this.RawCommandQueue.Add(input),
-                    continueWhile: () => this.IsGameRunning && !this.IsExiting
+                    continueWhile: () =>
+                    {
+                        bool isContinue = this.IsGameRunning && !this.IsExiting;
+                        return isContinue;
+                    }
                 )
             ).Start();
         }
@@ -558,10 +627,30 @@ internal class SCore : IDisposable
     /// <summary>Raised when the game is updating its state (roughly 60 times per second).</summary>
     /// <param name="gameTime">A snapshot of the game timing state.</param>
     /// <param name="runGameUpdate">Invoke the game's update logic.</param>
+#if SMAPI_FOR_ANDROID
+    internal void OnGameUpdating(GameTime gameTime, Action runGameUpdate)
+    {
+        try
+        {
+            GameUpdateDispatcher.Update(gameTime);
+            if (GameUpdateDispatcher.SkipGameUpdate)
+            {
+                //var frames = new StackTrace().GetFrames();
+                //foreach (var f in frames)
+                //{
+                //    var method = f.GetMethod();
+                //    Console.WriteLine($" method: {method.DeclaringType}::{method}");
+                //}
+                return;
+            }
+#else
+
     private void OnGameUpdating(GameTime gameTime, Action runGameUpdate)
     {
         try
         {
+
+#endif
             /*********
             ** Safe queued work
             *********/
@@ -706,6 +795,7 @@ internal class SCore : IDisposable
             // This should *always* run, even when suppressing mod events, since the game uses
             // this too. For example, doing this after mod event suppression would prevent the
             // user from doing anything on the overnight shipping screen.
+
             SInputState inputState = instance.Input;
             if (this.Game.IsActive)
                 inputState.TrueUpdate();
@@ -715,6 +805,16 @@ internal class SCore : IDisposable
             *********/
             // Run async tasks synchronously to avoid issues due to mod events triggering
             // concurrently with game code.
+
+#if SMAPI_FOR_ANDROID
+            // Android: run the save loader one step per frame instead of blocking the update thread.
+            if (Game1.currentLoader != null)
+            {
+                SaveLoadCoordinator.Begin();
+                return;
+            }
+#else
+
             bool saveParsed = false;
             if (Game1.currentLoader != null)
             {
@@ -755,6 +855,7 @@ internal class SCore : IDisposable
                 this.Monitor.Log("Game loader done.", Monitor.ContextLogLevel);
             }
 
+#endif
             // While a background task is in progress, the game may make changes to the game
             // state while mods are running their code. This is risky, because data changes can
             // conflict (e.g. collection changed during enumeration errors) and data may change
@@ -866,6 +967,7 @@ internal class SCore : IDisposable
                     this.OnLoadStageChanged(LoadStage.None);
                 else if (Context.IsWorldReady && Context.LoadStage != LoadStage.Ready)
                 {
+                    //fixme
                     // print context
                     string context = $"Context: loaded save '{Constants.SaveFolderName}', starting {Game1.currentSeason} {Game1.dayOfMonth} Y{Game1.year}, locale set to {this.ContentCore.GetLocale()}.";
                     if (Context.IsMultiplayer)
@@ -882,8 +984,11 @@ internal class SCore : IDisposable
                     this.UpdateWindowTitles();
 
                     // raise events
+                    this.Monitor.Log("Try OnLoadStageChanged to Ready");
                     this.OnLoadStageChanged(LoadStage.Ready);
+                    this.Monitor.Log("Try raise SaveLoaded");
                     events.SaveLoaded.RaiseEmpty();
+                    this.Monitor.Log("Try raise DayStarted");
                     events.DayStarted.RaiseEmpty();
                 }
 
@@ -1294,6 +1399,10 @@ internal class SCore : IDisposable
     /// <param name="renderTarget">The render target being drawn.</param>
     private void OnRenderedStep(RenderSteps step, SpriteBatch spriteBatch, RenderTarget2D? renderTarget)
     {
+#if SMAPI_FOR_ANDROID
+        SCore.RaiseRenderedStep(step, spriteBatch, renderTarget);
+#endif
+
         var events = this.EventManager;
 
         switch (step)
@@ -1585,6 +1694,9 @@ internal class SCore : IDisposable
     /// <summary>Set the titles for the game and console windows.</summary>
     private void UpdateWindowTitles()
     {
+#if SMAPI_FOR_ANDROID
+        return;
+#endif
         string consoleTitle = $"SMAPI {Constants.ApiVersion} - running Stardew Valley {Constants.GameVersion}";
         string gameTitle = $"Stardew Valley {Constants.GameVersion} - running SMAPI {Constants.ApiVersion}";
 
@@ -1998,7 +2110,11 @@ internal class SCore : IDisposable
                 // call entry method
                 try
                 {
+#if SMAPI_FOR_ANDROID
+                    ModLoadCoordinator.StartModEntry(mod);
+#else
                     mod.Entry(mod.Helper);
+#endif
                 }
                 catch (Exception ex)
                 {

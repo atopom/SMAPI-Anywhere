@@ -15,7 +15,7 @@ namespace StardewModdingAPI;
 
 /// <summary>Contains constants that are accessed before the game itself has been loaded.</summary>
 /// <remarks>Most code should use <see cref="Constants"/> instead of this class directly.</remarks>
-internal static class EarlyConstants
+internal static partial class EarlyConstants
 {
     //
     // Note: this class *must not* depend on any external DLL beyond .NET Framework itself.
@@ -37,7 +37,13 @@ internal static class EarlyConstants
     public static readonly string InternalFilesPath = Path.Combine(EarlyConstants.GamePath, "smapi-internal");
 
     /// <summary>The target game platform.</summary>
-    internal static GamePlatform Platform { get; } = (GamePlatform)Enum.Parse(typeof(GamePlatform), LowLevelEnvironmentUtility.DetectPlatform());
+    //bug & try catch exception it's wil not work
+    //i dont know why
+#if SMAPI_FOR_ANDROID
+    internal static GamePlatform Platform { get; } = GamePlatform.Android;
+#else
+    //internal static GamePlatform Platform { get; } = (GamePlatform)Enum.Parse(typeof(GamePlatform), LowLevelEnvironmentUtility.DetectPlatform());
+#endif
 
     /// <summary>The game framework running the game.</summary>
     internal static GameFramework GameFramework { get; } = GameFramework.MonoGame;
@@ -49,11 +55,11 @@ internal static class EarlyConstants
     internal static int? LogScreenId { get; set; }
 
     /// <summary>SMAPI's current raw semantic version.</summary>
-    internal static string RawApiVersion = "4.5.2";
+    internal const string RawApiVersion = "4.5.2";
 }
 
 /// <summary>Contains SMAPI's constants and assumptions.</summary>
-public static class Constants
+public static partial class Constants
 {
     /*********
     ** Accessors
@@ -86,7 +92,11 @@ public static class Constants
     public static string ContentPath { get; } = Constants.GetContentFolderPath();
 
     /// <summary>The directory path containing Stardew Valley's app data.</summary>
+#if SMAPI_FOR_ANDROID
+    public static string DataPath { get; } = EarlyConstants.ExternalFilesDir;
+#else
     public static string DataPath { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "StardewValley");
+#endif
 
     /// <summary>The directory path in which error logs should be stored.</summary>
     public static string LogDir { get; } = Path.Combine(Constants.DataPath, "ErrorLogs");
@@ -276,6 +286,15 @@ public static class Constants
     /// <param name="resolver">The assembly resolver.</param>
     internal static void ConfigureAssemblyResolver(AssemblyDefinitionResolver resolver)
     {
+#if SMAPI_FOR_ANDROID
+        // add search paths
+        resolver.TryAddSearchDirectory(Constants.GamePath);
+        string svDllPath = GamePath + "/StardewValley.dll";
+        var svAsmLoaded = AssemblyDefinition.ReadAssembly(svDllPath);
+        resolver.AddWithExplicitNames(svAsmLoaded, ["StardewValley", "Stardew Valley"]);
+        return;
+#endif
+
         // add search paths
         resolver.TryAddSearchDirectory(Constants.GamePath);
         resolver.TryAddSearchDirectory(Constants.InternalFilesPath);

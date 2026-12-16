@@ -3,13 +3,19 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading;
+using Android.App;
+using Microsoft.Xna.Framework;
 using StardewModdingAPI.Framework.Commands;
 using StardewModdingAPI.Framework.Models;
 using StardewModdingAPI.Framework.ModLoading;
 using StardewModdingAPI.Internal;
 using StardewModdingAPI.Internal.ConsoleWriting;
+using StardewModdingAPI.Android;
+using StardewModdingAPI.Android.Input;
+using StardewModdingAPI.Android.Platform;
 using StardewModdingAPI.Toolkit.Framework.ModData;
 using StardewModdingAPI.Toolkit.Utilities;
 using StardewValley;
@@ -71,8 +77,10 @@ internal class LogManager : IDisposable
         this.Monitor = this.GetMonitor("SMAPI", "SMAPI");
         this.MonitorForGame = this.GetMonitor("game", "game");
 
+
         // enable Unicode handling on Windows
         // (the terminal defaults to UTF-8 on Linux/macOS)
+
 #if SMAPI_FOR_WINDOWS
         Console.InputEncoding = Encoding.Unicode;
         Console.OutputEncoding = Encoding.Unicode;
@@ -91,6 +99,10 @@ internal class LogManager : IDisposable
     /// <param name="title">The new window title.</param>
     public void SetConsoleTitle(string title)
     {
+#if SMAPI_FOR_ANDROID
+        return;
+#endif
+
         Console.Title = title;
     }
 
@@ -119,6 +131,15 @@ internal class LogManager : IDisposable
         commandManager
             .Add(new HelpCommand(commandManager), this.Monitor)
             .Add(new HarmonySummaryCommand(), this.Monitor)
+#if SMAPI_FOR_ANDROID
+            // Android: test commands to stream an .ogg through the custom vorbis pipeline.
+            .Add(new StardewModdingAPI.Android.Commands.PlayOggCommand(), this.Monitor)
+            .Add(new StardewModdingAPI.Android.Commands.StopOggCommand(), this.Monitor)
+            // Android: inspect or clear the rewritten-assembly cache.
+            .Add(new StardewModdingAPI.Android.Commands.RewriteCacheCommand(), this.Monitor)
+            // Android: manage mods disabled in '.smapi/settings.json'.
+            .Add(new StardewModdingAPI.Android.Commands.ModsCommand(), this.Monitor)
+#endif
             .Add(new ReloadI18nCommand(reloadTranslations), this.Monitor);
 
         // start handling command line input
@@ -127,7 +148,11 @@ internal class LogManager : IDisposable
             while (true)
             {
                 // get input
+#if SMAPI_FOR_ANDROID
+                string? input = ConsoleCommandQueue.TakeNext();
+#else
                 string? input = Console.ReadLine();
+#endif
                 if (string.IsNullOrWhiteSpace(input))
                     continue;
 
@@ -154,6 +179,11 @@ internal class LogManager : IDisposable
     /// <param name="showMessage">Whether to print a 'press any key to exit' message to the console.</param>
     public void PressAnyKeyToExit(bool showMessage)
     {
+#if SMAPI_FOR_ANDROID
+        GameActivity.FinishGame();
+        return;
+#endif
+
         if (showMessage)
             this.Monitor.Log("Game has ended. Press any key to exit.");
         Thread.Sleep(100);
@@ -238,12 +268,29 @@ internal class LogManager : IDisposable
     public void LogIntro(string modsPath, IDictionary<string, object?> customSettings)
     {
         // log platform
+#if SMAPI_FOR_ANDROID
+        {
+            var smapiBuild = AndroidBuildInfo.BuildCode;
+            this.Monitor.Log($"SMAPI v{Constants.ApiVersionForAndroid} - {smapiBuild}" +
+                $" with Stardew Valley {Game1.GetVersionString()}" +
+                $" on {EnvironmentUtility.GetFriendlyPlatformName(Constants.Platform)}", LogLevel.Info);
+            var launcherBuild = LauncherInfo.CurrentBuild;
+            var launcherVersion = LauncherInfo.CurrentVersion;
+            this.Monitor.Log($"Launcher v{launcherVersion} - {launcherBuild}", LogLevel.Info);
+        }
+#else
         this.Monitor.Log($"SMAPI {Constants.ApiVersion} with Stardew Valley {Game1.GetVersionString()} on {EnvironmentUtility.GetFriendlyPlatformName(Constants.Platform)}", LogLevel.Info);
+#endif
+
 
         // log basic info
         this.Monitor.Log($"Mods go here: {PathUtilities.AnonymizePathForDisplay(modsPath)}", LogLevel.Info);
+#if SMAPI_FOR_ANDROID
+        //
+#else
         if (modsPath != Constants.DefaultModsPath)
             this.Monitor.Log($"(Using custom --mods-path argument. Game folder: {PathUtilities.AnonymizePathForDisplay(Constants.GamePath)}.)");
+#endif
         this.Monitor.Log($"Log started at {DateTime.UtcNow:s} UTC");
 
         // log custom settings
@@ -266,9 +313,14 @@ internal class LogManager : IDisposable
             this.Monitor.Log("You disabled mod blacklist updates, so you may not be protected from known malicious mods. You can undo this by reinstalling SMAPI.", LogLevel.Warn);
         if (!settings.RewriteMods)
             this.Monitor.Log("You disabled rewriting broken mods, so many older mods may fail to load. You can undo this by reinstalling SMAPI.", LogLevel.Info);
+
+#if SMAPI_FOR_ANDROID
+        //no need to print
+#else
         if (!this.Monitor.WriteToConsole)
             this.Monitor.Log("Writing to the terminal is disabled because the --no-terminal argument was received. This usually means launching the terminal failed.", LogLevel.Warn);
 
+#endif
         // verbose logging
         this.Monitor.VerboseLog("Verbose logging enabled.");
     }

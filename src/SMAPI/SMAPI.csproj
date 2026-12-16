@@ -1,11 +1,10 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <TargetFramework>net9.0-android35.0</TargetFramework>
     <AssemblyName>StardewModdingAPI</AssemblyName>
     <RootNamespace>StardewModdingAPI</RootNamespace>
     <Description>The modding API for Stardew Valley.</Description>
-    <TargetFramework>net6.0</TargetFramework>
-    <PlatformTarget>x64</PlatformTarget>
-    <OutputType>Exe</OutputType>
+    <PlatformTarget>ARM64</PlatformTarget>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <ApplicationIcon>icon.ico</ApplicationIcon>
@@ -16,30 +15,85 @@
     <!-- tiered compilation breaks Harmony -->
     <TieredCompilation>false</TieredCompilation>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>AnyCPU;ARM64</Platforms>
+    <Configurations>Debug;Release;Android</Configurations>
+    <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+
   </PropertyGroup>
+
+  <!--SMAPI Android Build-->
+  <PropertyGroup>
+    <AndroidBuildCode>$([System.DateTimeOffset]::UtcNow.ToUnixTimeSeconds())</AndroidBuildCode>
+    <!-- Pass -p:BuildType=Release for an official Nexus build; Debug (default) is an unverified test build. -->
+    <BuildType Condition="'$(BuildType)' == ''">Debug</BuildType>
+  </PropertyGroup>
+
+  <!-- generate the build constants without a source-generator package -->
+  <Target Name="GenerateAndroidBuildInfo" BeforeTargets="CoreCompile">
+    <WriteLinesToFile
+      File="$(IntermediateOutputPath)AndroidBuildInfo.g.cs"
+      Lines="namespace StardewModdingAPI.Android { internal static class GeneratedAndroidBuildInfo { public const string BuildCode = &quot;$(AndroidBuildCode)&quot;%3B public const string BuildType = &quot;$(BuildType)&quot;%3B } }"
+      Overwrite="true"
+      WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)AndroidBuildInfo.g.cs" />
+    </ItemGroup>
+  </Target>
 
   <Import Project="..\..\build\common.targets" />
 
   <ItemGroup>
+    <PackageReference Include="DeepCloner" />
+    <PackageReference Include="Lib.Harmony" />
     <PackageReference Include="Mono.Cecil" />
-    <PackageReference Include="MonoMod.Common" />
     <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="NVorbis" />
     <PackageReference Include="Pathoschild.Http.FluentClient" />
     <PackageReference Include="Pintail" />
     <PackageReference Include="Platonymous.TMXTile" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="StbImageWriteSharp" />
     <PackageReference Include="System.Reflection.Emit" />
+    <PackageReference Include="TextCopy" />
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="..\..\build\0Harmony.dll" Private="True" />
-    <Reference Include="Stardew Valley" HintPath="$(GamePath)\Stardew Valley.dll" Private="False" />
-    <Reference Include="StardewValley.GameData" HintPath="$(GamePath)\StardewValley.GameData.dll" Private="False" />
-    <Reference Include="BmFont" HintPath="$(GamePath)\BmFont.dll" Private="False" />
-    <Reference Include="GalaxyCSharp" HintPath="$(GamePath)\GalaxyCSharp.dll" Private="False" />
-    <Reference Include="Lidgren.Network" HintPath="$(GamePath)\Lidgren.Network.dll" Private="False" />
-    <Reference Include="MonoGame.Framework" HintPath="$(GamePath)\MonoGame.Framework.dll" Private="False" />
-    <Reference Include="SkiaSharp" HintPath="$(GamePath)\SkiaSharp.dll" Private="False" />
-    <Reference Include="xTile" HintPath="$(GamePath)\xTile.dll" Private="False" />
+    <Reference Include="BmFont">
+      <HintPath>$(GamePath)\BmFont.dll</HintPath>
+    </Reference>
+    <Reference Include="Lidgren.Network">
+      <HintPath>$(GamePath)\Lidgren.Network.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoGame.Framework">
+      <HintPath>$(GamePath)\MonoGame.Framework.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoMod.Backports">
+      <HintPath>..\MonoMod\MonoMod.Backports.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoMod.Core">
+      <HintPath>..\MonoMod\MonoMod.Core.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoMod.Iced">
+      <HintPath>..\MonoMod\MonoMod.Iced.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoMod.ILHelpers">
+      <HintPath>..\MonoMod\MonoMod.ILHelpers.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoMod.RuntimeDetour">
+      <HintPath>..\MonoMod\MonoMod.RuntimeDetour.dll</HintPath>
+    </Reference>
+    <Reference Include="MonoMod.Utils">
+      <HintPath>..\MonoMod\MonoMod.Utils.dll</HintPath>
+    </Reference>
+    <Reference Include="StardewValley">
+      <HintPath>$(GamePath)\StardewValley.dll</HintPath>
+    </Reference>
+    <Reference Include="StardewValley.GameData">
+      <HintPath>$(GamePath)\StardewValley.GameData.dll</HintPath>
+    </Reference>
+    <Reference Include="xTile">
+      <HintPath>$(GamePath)\xTile.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>
