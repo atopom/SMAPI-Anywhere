@@ -4,12 +4,12 @@ using System.Diagnostics.CodeAnalysis;
 using System.Diagnostics.Contracts;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Reflection;
 using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI.Framework.Content;
 using StardewModdingAPI.Framework.Exceptions;
+using StardewModdingAPI.Framework.Extensions;
 using StardewModdingAPI.Framework.Reflection;
 using StardewValley;
 
@@ -198,7 +198,7 @@ internal abstract class BaseContentManager : LocalizedContentManager, IContentMa
         // throwing other types like ArgumentException here.
         if (string.IsNullOrWhiteSpace(assetName))
             throw new SContentLoadException(ContentLoadErrorType.InvalidName, "The asset key or local path is empty.");
-        if (assetName.Intersect(Path.GetInvalidPathChars()).Any())
+        if (assetName.IndexOfAny(Path.GetInvalidPathChars()) > -1)
             throw new SContentLoadException(ContentLoadErrorType.InvalidName, "The asset key or local path contains invalid characters.");
 
         return this.Cache.NormalizeKey(assetName);

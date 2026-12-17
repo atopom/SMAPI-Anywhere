@@ -192,8 +192,11 @@ internal class SMultiplayer : Multiplayer
                     newPeer.SendMessage(new OutgoingMessage((byte)MessageType.ModContext, Game1.player.UniqueMultiplayerID, this.GetContextSyncMessageFields()));
 
                     // reply with other players' context
-                    foreach (MultiplayerPeer otherPeer in this.Peers.Values.Where(p => p.PlayerID != newPeer.PlayerID))
+                    foreach (MultiplayerPeer otherPeer in this.Peers.Values)
                     {
+                        if (otherPeer.PlayerID == newPeer.PlayerID)
+                            continue;
+
                         this.Monitor.VerboseLog($"   Replying with context for player {otherPeer.PlayerID}...");
                         newPeer.SendMessage(new OutgoingMessage((byte)MessageType.ModContext, otherPeer.PlayerID, this.GetContextSyncMessageFields(otherPeer)));
                     }
@@ -202,8 +205,11 @@ internal class SMultiplayer : Multiplayer
                     if (this.Peers.Count > 1)
                     {
                         object[] fields = this.GetContextSyncMessageFields(newPeer);
-                        foreach (MultiplayerPeer otherPeer in this.Peers.Values.Where(p => p.PlayerID != newPeer.PlayerID))
+                        foreach (MultiplayerPeer otherPeer in this.Peers.Values)
                         {
+                            if (otherPeer.PlayerID == newPeer.PlayerID)
+                                continue;
+
                             this.Monitor.VerboseLog($"   Forwarding context to player {otherPeer.PlayerID}...");
                             otherPeer.SendMessage(new OutgoingMessage((byte)MessageType.ModContext, newPeer.PlayerID, fields));
                         }
@@ -393,7 +399,7 @@ internal class SMultiplayer : Multiplayer
         }
 
         // validate recipients
-        if (!sendToSelf && !sendToPeers.Any())
+        if (!sendToSelf && sendToPeers.Count == 0)
         {
             this.Monitor.VerboseLog($"Ignored '{messageType}' broadcast from mod {fromModId}: none of the specified player IDs can receive this message.");
             return;
@@ -420,7 +426,7 @@ internal class SMultiplayer : Multiplayer
         }
 
         // send message to peers
-        if (sendToPeers.Any())
+        if (sendToPeers.Count > 0)
         {
             if (Context.IsMainPlayer)
             {
@@ -502,16 +508,27 @@ internal class SMultiplayer : Multiplayer
         }
 
         // get player IDs
-        HashSet<long> playerIds = new(model.ToPlayerIds ?? this.GetKnownPlayerIds());
+        bool sendToSelf;
+        ICollection<long> peerIds;
+        if (model.ToPlayerIds != null)
+        {
+            peerIds = new HashSet<long>(model.ToPlayerIds);
+            sendToSelf = peerIds.Contains(Game1.player.UniqueMultiplayerID);
+        }
+        else
+        {
+            peerIds = this.Peers.Keys;
+            sendToSelf = true;
+        }
 
         // notify local mods
-        if (playerIds.Contains(Game1.player.UniqueMultiplayerID))
+        if (sendToSelf)
             this.OnModMessageReceived(model);
 
         // forward to other players
-        if (Context.IsMainPlayer && playerIds.Any(p => p != Game1.player.UniqueMultiplayerID))
+        if (Context.IsMainPlayer)
         {
-            foreach (long playerId in playerIds)
+            foreach (long playerId in peerIds)
             {
                 if (playerId != Game1.player.UniqueMultiplayerID && playerId != model.FromPlayerId && this.Peers.TryGetValue(playerId, out MultiplayerPeer? peer))
                 {
@@ -532,14 +549,6 @@ internal class SMultiplayer : Multiplayer
     private int? GetScreenId(long playerId)
     {
         return SGameRunner.Instance.GetScreenId(playerId);
-    }
-
-    /// <summary>Get all connected player IDs, including the current player.</summary>
-    private IEnumerable<long> GetKnownPlayerIds()
-    {
-        yield return Game1.player.UniqueMultiplayerID;
-        foreach (long peerId in this.Peers.Keys)
-            yield return peerId;
     }
 
     /// <summary>Get the fields to include in a context sync message sent to other players.</summary>

@@ -4,8 +4,8 @@ using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using StardewModdingAPI.Framework.ModHelpers;
+using StardewModdingAPI.Toolkit.Framework.BundledModData;
 using StardewModdingAPI.Toolkit.Framework.Clients.WebApi;
-using StardewModdingAPI.Toolkit.Framework.ModData;
 using StardewModdingAPI.Toolkit.Framework.UpdateData;
 using StardewModdingAPI.Toolkit.Utilities;
 
@@ -241,14 +241,23 @@ internal class ModMetadata : IModMetadata
     /// <inheritdoc />
     public bool HasValidUpdateKeys()
     {
-        return this.GetUpdateKeys(validOnly: true).Any();
+        foreach (UpdateKey _ in this.GetUpdateKeys(validOnly: true))
+            return true;
+        return false;
     }
 
     /// <inheritdoc />
     public bool HasWarnings(params ModWarning[] warnings)
     {
         ModWarning curWarnings = this.Warnings;
-        return warnings.Any(warning => curWarnings.HasFlag(warning));
+
+        foreach (ModWarning matchWarning in warnings)
+        {
+            if (curWarnings.HasFlag(matchWarning))
+                return true;
+        }
+
+        return false;
     }
 
     /// <inheritdoc />

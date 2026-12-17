@@ -1,4 +1,4 @@
-#if SMAPI_FOR_ANDROID
+﻿#if SMAPI_FOR_ANDROID
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -12,7 +12,7 @@ using Newtonsoft.Json;
 using StardewModdingAPI.Android.Configuration;
 using StardewModdingAPI.Framework;
 using StardewModdingAPI.Framework.ModLoading;
-using StardewModdingAPI.Toolkit.Framework.ModData;
+using StardewModdingAPI.Toolkit.Framework.BundledModData;
 
 namespace StardewModdingAPI.Android.ModLoading;
 
@@ -240,9 +240,9 @@ internal sealed class RewrittenAssemblyCache
                 mod.SetWarning(warnings);
 
             foreach (string message in session.Entry.Messages)
-                this.Monitor.LogOnce(loggedMessages, message);
+                this.Monitor.LogOnce(message);
 
-            this.Monitor.LogOnce(loggedMessages, $"      Loaded {name}.dll from rewrite cache (saved ~{FormatDuration(session.Entry.RewriteMs)}).");
+            this.Monitor.LogOnce($"      Loaded {name}.dll from rewrite cache (saved ~{FormatDuration(session.Entry.RewriteMs)}).");
             return true;
         }
 

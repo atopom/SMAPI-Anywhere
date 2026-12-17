@@ -1,6 +1,4 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
 using Microsoft.Xna.Framework;
 using StardewModdingAPI.Framework.StateTracking.FieldWatchers;
 using StardewValley;
@@ -28,7 +26,8 @@ internal class LocationTracker : IWatcher
     public string Name { get; }
 
     /// <inheritdoc />
-    public bool IsChanged => this.Watchers.Any(p => p.IsChanged);
+    /// <remarks>This covers added/removed chests in the location, but *not* changes to chest inventories; see <see cref="ChestWatchers"/> for those.</remarks>
+    public bool IsChanged { get; private set; }
 
     /// <summary>The tracked location.</summary>
     public GameLocation Location { get; }
@@ -87,17 +86,28 @@ internal class LocationTracker : IWatcher
             this.FurnitureWatcher
         ]);
 
-        this.UpdateChestWatcherList(added: location.Objects.Pairs, removed: Array.Empty<KeyValuePair<Vector2, SObject>>());
+        this.UpdateChestWatcherList(added: location.Objects.Pairs, removed: []);
     }
 
     /// <inheritdoc />
     public void Update()
     {
+        // track changes to location content
+        bool changed = false;
         foreach (IWatcher watcher in this.Watchers)
+        {
             watcher.Update();
 
-        this.UpdateChestWatcherList(added: this.ObjectsWatcher.Added, removed: this.ObjectsWatcher.Removed);
+            if (!changed && watcher.IsChanged)
+                changed = true;
+        }
+        this.IsChanged = changed;
 
+        // add/remove chests to match
+        if (changed && this.ObjectsWatcher.IsChanged)
+            this.UpdateChestWatcherList(added: this.ObjectsWatcher.Added, removed: this.ObjectsWatcher.Removed);
+
+        // update chest inventory watchers
         foreach (var watcher in this.ChestWatchers)
             watcher.Value.Update();
     }
@@ -105,6 +115,8 @@ internal class LocationTracker : IWatcher
     /// <inheritdoc />
     public void Reset()
     {
+        this.IsChanged = false;
+
         foreach (IWatcher watcher in this.Watchers)
             watcher.Reset();
 
@@ -118,7 +130,7 @@ internal class LocationTracker : IWatcher
         foreach (IWatcher watcher in this.Watchers)
             watcher.Dispose();
 
-        foreach (var watcher in this.ChestWatchers.Values)
+        foreach (ChestTracker watcher in this.ChestWatchers.Values)
             watcher.Dispose();
     }
 

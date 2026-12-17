@@ -28,7 +28,7 @@ public class KeybindList
     public KeybindList(params Keybind[] keybinds)
     {
         this.Keybinds = keybinds.Where(p => p.IsBound).ToArray();
-        this.IsBound = this.Keybinds.Any();
+        this.IsBound = this.Keybinds.Length > 0;
     }
 
     /// <summary>Construct an instance.</summary>
@@ -75,7 +75,7 @@ public class KeybindList
         }
 
         // build result
-        if (rawErrors.Any())
+        if (rawErrors.Count > 0)
         {
             parsed = null;
             errors = rawErrors.Distinct().ToArray();
@@ -152,7 +152,13 @@ public class KeybindList
     /// <summary>Get the keybind which is currently down, if any. If there are multiple keybinds down, the first one is returned.</summary>
     public Keybind? GetKeybindCurrentlyDown()
     {
-        return this.Keybinds.FirstOrDefault(p => p.GetState().IsDown());
+        foreach (Keybind keybind in this.Keybinds)
+        {
+            if (keybind.GetState().IsDown())
+                return keybind;
+        }
+
+        return null;
     }
 
     /// <summary>Get a string representation of the input binding.</summary>
@@ -161,6 +167,6 @@ public class KeybindList
     {
         return this.Keybinds.Length > 0
             ? string.Join(", ", this.Keybinds.Select(p => p.ToString()))
-            : SButton.None.ToString();
+            : nameof(SButton.None);
     }
 }

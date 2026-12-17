@@ -26,6 +26,7 @@ using StardewModdingAPI.Framework.ContentManagers;
 using StardewModdingAPI.Framework.Deprecations;
 using StardewModdingAPI.Framework.Events;
 using StardewModdingAPI.Framework.Exceptions;
+using StardewModdingAPI.Framework.Extensions;
 using StardewModdingAPI.Framework.Input;
 using StardewModdingAPI.Framework.Logging;
 using StardewModdingAPI.Framework.Models;
@@ -40,9 +41,9 @@ using StardewModdingAPI.Framework.Utilities;
 using StardewModdingAPI.Integrations.GenericModConfigMenu;
 using StardewModdingAPI.Internal;
 using StardewModdingAPI.Toolkit;
+using StardewModdingAPI.Toolkit.Framework.BundledModData;
 using StardewModdingAPI.Toolkit.Framework.Clients.WebApi;
 using StardewModdingAPI.Toolkit.Framework.ModBlacklistData;
-using StardewModdingAPI.Toolkit.Framework.ModData;
 using StardewModdingAPI.Toolkit.Serialization;
 using StardewModdingAPI.Toolkit.Utilities;
 using StardewModdingAPI.Toolkit.Utilities.PathLookups;
@@ -476,8 +477,16 @@ internal partial class SCore : IDisposable
         }
         if (modBlacklist is null)
         {
-            modBlacklist = toolkit.GetModBlacklist(Constants.ApiBlacklistPath);
-            Constants.ApiBlacklistActualPath = Constants.ApiBlacklistPath;
+            if (File.Exists(Constants.ApiBlacklistPath))
+            {
+                modBlacklist = toolkit.GetModBlacklist(Constants.ApiBlacklistPath);
+                Constants.ApiBlacklistActualPath = Constants.ApiBlacklistPath;
+            }
+            else
+            {
+                this.Monitor.Log("SMAPI's mod blacklist is missing, so it can't block known malicious mods yet. SMAPI will try to download it from the web server, which will take effect on the next launch.", LogLevel.Warn);
+                modBlacklist = new ModBlacklist();
+            }
         }
 
         // check for malicious loose files
@@ -512,15 +521,15 @@ internal partial class SCore : IDisposable
 
             // log loose files
             {
-                string[] looseFiles = new DirectoryInfo(this.ModsPath).GetFiles().Select(p => p.Name).ToArray();
-                if (looseFiles.Any())
+                FileInfo[] looseFiles = new DirectoryInfo(this.ModsPath).GetFiles();
+                if (looseFiles.Length > 0)
                 {
-                    if (looseFiles.Any(name => name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
+                    if (looseFiles.Any(file => file.Name.Equals("manifest.json", StringComparison.OrdinalIgnoreCase) || file.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)))
                     {
                         this.Monitor.Log($"Detected mod files directly inside the '{Path.GetFileName(this.ModsPath)}' folder. These will be ignored. Each mod must have its own subfolder instead.", LogLevel.Error);
                     }
 
-                    this.Monitor.Log($"  Ignored loose files: {string.Join(", ", looseFiles.OrderBy(p => p, StringComparer.OrdinalIgnoreCase))}");
+                    this.Monitor.Log($"  Ignored loose files: {string.Join(", ", looseFiles.Select(p => p.Name).OrderBy(p => p, StringComparer.OrdinalIgnoreCase))}");
                 }
             }
 
@@ -528,9 +537,21 @@ internal partial class SCore : IDisposable
             IModMetadata[] mods = resolver.ReadManifests(toolkit, this.ModsPath, modBlacklist, modDatabase, useCaseInsensitiveFilePaths: this.Settings.UseCaseInsensitivePaths).ToArray();
 
             // filter out ignored mods
-            foreach (IModMetadata mod in mods.Where(p => p.IsIgnored))
-                this.Monitor.Log($"  Skipped {mod.GetRelativePathWithRoot()} (folder name starts with a dot).");
-            mods = mods.Where(p => !p.IsIgnored).ToArray();
+            {
+                bool anyIgnored = false;
+
+                foreach (IModMetadata mod in mods)
+                {
+                    if (mod.IsIgnored)
+                    {
+                        anyIgnored = true;
+                        this.Monitor.Log($"  Skipped {mod.GetRelativePathWithRoot()} (folder name starts with a dot).");
+                    }
+                }
+
+                if (anyIgnored)
+                    mods = mods.Where(p => !p.IsIgnored).ToArray();
+            }
 
 #if SMAPI_FOR_ANDROID
             // Android: skip mods disabled in '.smapi/settings.json'
@@ -768,7 +789,7 @@ internal partial class SCore : IDisposable
             /*********
             ** Execute commands
             *********/
-            if (this.ScreenCommandQueue.Value.Any())
+            if (this.ScreenCommandQueue.Value.Count > 0)
             {
                 var commandQueue = this.ScreenCommandQueue.Value;
                 foreach ((Command? command, string? name, string[]? args) in commandQueue)
@@ -972,7 +993,7 @@ internal partial class SCore : IDisposable
                     string context = $"Context: loaded save '{Constants.SaveFolderName}', starting {Game1.currentSeason} {Game1.dayOfMonth} Y{Game1.year}, locale set to {this.ContentCore.GetLocale()}.";
                     if (Context.IsMultiplayer)
                     {
-                        int onlineCount = Game1.getOnlineFarmers().Count();
+                        int onlineCount = Game1.getOnlineFarmers().Count;
                         context += $" {(Context.IsMainPlayer ? "Main player" : "Farmhand")} with {onlineCount} {(onlineCount == 1 ? "player" : "players")} online.";
                     }
                     else
@@ -1034,7 +1055,8 @@ internal partial class SCore : IDisposable
                         }
 
                         // raise input button events
-                        if (inputState.ButtonStates.Count > 0)
+                        IReadOnlyDictionary<SButton, SButtonState> buttonStates = inputState.GetActiveButtonStates();
+                        if (buttonStates.Count > 0)
                         {
                             if (events.ButtonsChanged.HasListeners)
                                 events.ButtonsChanged.Raise(new ButtonsChangedEventArgs(cursor, inputState));
@@ -1045,7 +1067,7 @@ internal partial class SCore : IDisposable
 
                             if (logInput || raisePressed || raiseReleased)
                             {
-                                foreach ((SButton button, SButtonState status) in inputState.ButtonStates)
+                                foreach ((SButton button, SButtonState status) in buttonStates)
                                 {
                                     switch (status)
                                     {
@@ -1097,13 +1119,13 @@ internal partial class SCore : IDisposable
                     // location list changes
                     if (state.Locations.LocationList.IsChanged && (events.LocationListChanged.HasListeners || verbose))
                     {
-                        var added = state.Locations.LocationList.Added.ToArray();
-                        var removed = state.Locations.LocationList.Removed.ToArray();
+                        var added = state.Locations.LocationList.Added;
+                        var removed = state.Locations.LocationList.Removed;
 
                         if (verbose)
                         {
-                            string addedText = added.Any() ? string.Join(", ", added.Select(p => p.Name)) : "none";
-                            string removedText = removed.Any() ? string.Join(", ", removed.Select(p => p.Name)) : "none";
+                            string addedText = added.Count > 0 ? string.Join(", ", added.Select(p => p.Name)) : "none";
+                            string removedText = removed.Count > 0 ? string.Join(", ", removed.Select(p => p.Name)) : "none";
                             this.Monitor.Log($"Context: location list changed (added {addedText}; removed {removedText}).", Monitor.ContextLogLevel);
                         }
 
@@ -1507,10 +1529,10 @@ internal partial class SCore : IDisposable
 
     /// <summary>A callback invoked after assets have been invalidated from the content cache.</summary>
     /// <param name="assetNames">The invalidated asset names.</param>
-    private void OnAssetsInvalidated(IList<IAssetName> assetNames)
+    private void OnAssetsInvalidated(ICollection<IAssetName> assetNames)
     {
         if (this.EventManager.AssetsInvalidated.HasListeners)
-            this.EventManager.AssetsInvalidated.Raise(new AssetsInvalidatedEventArgs(assetNames, assetNames.Select(p => p.GetBaseAssetName())));
+            this.EventManager.AssetsInvalidated.Raise(new AssetsInvalidatedEventArgs(assetNames));
     }
 
     /// <summary>Reload the SMAPI settings.</summary>
@@ -1725,7 +1747,7 @@ internal partial class SCore : IDisposable
                 {
                     using RegistryKey? key = Registry.LocalMachine.OpenSubKey(registryKey);
                     if (key == null)
-                        return Array.Empty<string>();
+                        return [];
 
                     return key
                         .GetSubKeyNames()
@@ -1840,7 +1862,7 @@ internal partial class SCore : IDisposable
                                 .GetUpdateKeys(validOnly: true)
                                 .Select(p => p.ToString())
                                 .ToArray();
-                            searchMods.Add(new ModSearchEntryModel(mod.Manifest.UniqueID, mod.Manifest.Version, updateKeys.ToArray(), isBroken: mod.Status == ModMetadataStatus.Failed));
+                            searchMods.Add(new ModSearchEntryModel(mod.Manifest.UniqueID, mod.Manifest.Version, updateKeys, isBroken: mod.Status == ModMetadataStatus.Failed));
                         }
 
                         // fetch results
@@ -1923,7 +1945,9 @@ internal partial class SCore : IDisposable
                 }
 
                 // skip if up-to-date
-                string localHash = FileUtilities.GetFileHash(Constants.ApiBlacklistActualPath!);
+                string? localHash = Constants.ApiBlacklistActualPath != null
+                    ? FileUtilities.GetFileHash(Constants.ApiBlacklistActualPath)
+                    : null; // no local blacklist
                 if (localHash == serverHash)
                 {
                     this.Monitor.Log("   Mod blacklist OK.");
@@ -1938,10 +1962,10 @@ internal partial class SCore : IDisposable
 
                 // save new file
                 await using (Stream downloadStream = await newData.AsStream())
-                await using (FileStream stream = File.OpenWrite(Constants.ApiBlacklistFetchedPath))
+                await using (FileStream stream = File.Create(Constants.ApiBlacklistFetchedPath))
                     await downloadStream.CopyToAsync(stream);
 
-                this.Monitor.Log($"   Mod blacklist updated to match the server (updated from {localHash} to {serverHash}). The changes will take effect on the next SMAPI launch.");
+                this.Monitor.Log($"   Mod blacklist updated to match the server (updated from {localHash ?? "none"} to {serverHash}). The changes will take effect on the next SMAPI launch.");
             }
             catch (Exception ex)
             {
@@ -2065,7 +2089,7 @@ internal partial class SCore : IDisposable
         this.Monitor.Log("Loading mods...", LogLevel.Debug);
 
         // load mods
-        IList<IModMetadata> skippedMods = new List<IModMetadata>();
+        List<IModMetadata> skippedMods = [];
         using (AssemblyLoader modAssemblyLoader = new(Constants.Platform, this.Monitor, this.Settings.ParanoidWarnings, this.Settings.RewriteMods, this.Settings.LogTechnicalDetailsForBrokenMods))
         {
             // init
@@ -2083,15 +2107,24 @@ internal partial class SCore : IDisposable
             }
         }
 
-        IModMetadata[] loaded = this.ModRegistry.GetAll().ToArray();
-        IModMetadata[] loadedContentPacks = loaded.Where(p => p.IsContentPack).ToArray();
-        IModMetadata[] loadedMods = loaded.Where(p => !p.IsContentPack).ToArray();
+        List<IModMetadata> loaded = [];
+        List<IModMetadata> loadedContentPacks = [];
+        List<IModMetadata> loadedMods = [];
+        foreach (IModMetadata mod in this.ModRegistry.GetAll())
+        {
+            loaded.Add(mod);
+
+            if (mod.IsContentPack)
+                loadedContentPacks.Add(mod);
+            else
+                loadedMods.Add(mod);
+        }
 
         // unlock content packs
         this.ModRegistry.AreAllModsLoaded = true;
 
         // log mod info
-        this.LogManager.LogModInfo(loaded, loadedContentPacks, loadedMods, skippedMods.ToArray(), this.Settings.ParanoidWarnings, this.Settings.LogTechnicalDetailsForBrokenMods, this.Settings.FixHarmony);
+        this.LogManager.LogModInfo(loaded, loadedContentPacks, loadedMods, skippedMods, this.Settings.ParanoidWarnings, this.Settings.LogTechnicalDetailsForBrokenMods, this.Settings.FixHarmony);
 
         // initialize translations
         this.ReloadTranslations(loaded);
@@ -2208,10 +2241,10 @@ internal partial class SCore : IDisposable
 
         // validate dependencies
         // Although dependencies are validated before mods are loaded, a dependency may have failed to load.
-        foreach (IManifestDependency dependency in manifest!.Dependencies.Where(p => p.IsRequired))
+        foreach (IManifestDependency dependency in manifest!.Dependencies)
         {
             // not missing
-            if (this.ModRegistry.Get(dependency.UniqueID) != null)
+            if (!dependency.IsRequired || this.ModRegistry.Get(dependency.UniqueID) != null)
                 continue;
 
             // ignored in compatibility list (e.g. fully replaced by the game code)
@@ -2258,6 +2291,12 @@ internal partial class SCore : IDisposable
                 string[] updateUrls = new[] { modDatabase.GetModPageUrlFor(manifest.UniqueID), "https://smapi.io/mods" }.Where(p => p != null).ToArray()!;
                 errorReasonPhrase = $"it's no longer compatible. Please check for a new version at {string.Join(" or ", updateUrls)}";
                 failReason = ModFailReason.Incompatible;
+                return false;
+            }
+            catch (FileLoadException ex) when (ex.Message.Contains("0x800711C7"))
+            {
+                errorReasonPhrase = "it was blocked by Windows Smart App Control (usually not a problem with the mod itself)";
+                failReason = ModFailReason.LoadFailed;
                 return false;
             }
             catch (SAssemblyLoadFailedException ex)
@@ -2418,15 +2457,26 @@ internal partial class SCore : IDisposable
         mod = null;
 
         // find type
-        TypeInfo[] modEntries = modAssembly.DefinedTypes.Where(type => typeof(Mod).IsAssignableFrom(type) && !type.IsAbstract).Take(2).ToArray();
-        if (modEntries.Length == 0)
+        TypeInfo? modType = null;
+        foreach (TypeInfo type in modAssembly.DefinedTypes)
+        {
+            // skip: not a Mod type
+            if (!typeof(Mod).IsAssignableFrom(type) || type.IsAbstract)
+                continue;
+
+            // fail: multiple Mod types found
+            if (modType is not null)
+            {
+                error = $"its DLL contains multiple '{nameof(Mod)}' subclasses.";
+                return false;
+            }
+
+            // else save mod type
+            modType = type;
+        }
+        if (modType is null)
         {
             error = $"its DLL has no '{nameof(Mod)}' subclass.";
-            return false;
-        }
-        if (modEntries.Length > 1)
-        {
-            error = $"its DLL contains multiple '{nameof(Mod)}' subclasses.";
             return false;
         }
 
@@ -2434,7 +2484,7 @@ internal partial class SCore : IDisposable
         Context.HeuristicModsRunningCode.Push(metadata);
         try
         {
-            mod = (Mod?)modAssembly.CreateInstance(modEntries[0].ToString());
+            mod = (Mod?)modAssembly.CreateInstance(modType.ToString());
         }
         finally
         {
@@ -2566,12 +2616,12 @@ internal partial class SCore : IDisposable
         }
 
         // validate translations
-        foreach (string locale in translations.Keys.ToArray())
+        foreach (string locale in translations.Keys)
         {
             // handle duplicates
             HashSet<string> keys = new(StringComparer.OrdinalIgnoreCase);
             HashSet<string> duplicateKeys = new(StringComparer.OrdinalIgnoreCase);
-            foreach (string key in translations[locale].Keys.ToArray())
+            foreach (string key in translations[locale].Keys)
             {
                 if (!keys.Add(key))
                 {

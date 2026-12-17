@@ -7,11 +7,13 @@ using System.Reflection;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using StardewModdingAPI.Framework.Exceptions;
+using StardewModdingAPI.Framework.Extensions;
 using StardewModdingAPI.Framework.ModLoading.Framework;
 using StardewModdingAPI.Framework.ModLoading.Symbols;
 using StardewModdingAPI.Metadata;
 using StardewModdingAPI.Android.ModFixes;
-using StardewModdingAPI.Toolkit.Framework.ModData;
+using StardewModdingAPI.Toolkit.Framework.BundledModData;
+using StardewModdingAPI.Toolkit.Framework.BundledModData;
 using StardewModdingAPI.Toolkit.Utilities;
 
 namespace StardewModdingAPI.Framework.ModLoading;
@@ -117,17 +119,19 @@ internal partial class AssemblyLoader : IDisposable
         // get referenced local assemblies
         AssemblyParseResult[] assemblies;
         {
-            HashSet<string> visitedAssemblyNames = new( // don't try loading assemblies that are already loaded
-                from assembly in AppDomain.CurrentDomain.GetAssemblies()
-                let name = assembly.GetName().Name
-                where name != null
-                select name
-            );
+            // don't try loading assemblies that are already loaded
+            HashSet<string> visitedAssemblyNames = [];
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                string? name = assembly.GetName().Name;
+                if (name != null)
+                    visitedAssemblyNames.Add(name);
+            }
             assemblies = this.GetReferencedLocalAssemblies(assemblyFile, visitedAssemblyNames, this.AssemblyDefinitionResolver).ToArray();
         }
 
         // validate load
-        if (!assemblies.Any() || assemblies[0].Status == AssemblyLoadStatus.Failed)
+        if (assemblies.Length == 0 || assemblies[0].Status == AssemblyLoadStatus.Failed)
         {
             throw new SAssemblyLoadFailedException(!assemblyFile.Exists
                 ? $"Could not load '{assemblyFile.FullName}' because it doesn't exist."
@@ -381,7 +385,7 @@ internal partial class AssemblyLoader : IDisposable
             for (int i = 0; i < module.AssemblyReferences.Count; i++)
             {
                 // remove old assembly reference
-                if (this.AssemblyMap.RemoveNames.Any(name => module.AssemblyReferences[i].Name == name))
+                if (this.AssemblyMap.RemoveNames.Contains(module.AssemblyReferences[i].Name))
                 {
                     platformChanged = true;
                     module.AssemblyReferences.RemoveAt(i);
@@ -396,8 +400,7 @@ internal partial class AssemblyLoader : IDisposable
                     module.AssemblyReferences.Add(target);
 
                 // rewrite type scopes to use target assemblies
-                IEnumerable<TypeReference> typeReferences = module.GetTypeReferences().OrderBy(p => p.FullName);
-                foreach (TypeReference type in typeReferences)
+                foreach (TypeReference type in module.GetTypeReferences())
                     this.ChangeTypeScope(type);
 
                 // rewrite types using custom attributes
@@ -521,7 +524,7 @@ internal partial class AssemblyLoader : IDisposable
 
         // format messages
         string phrase;
-        if (!handler.Phrases.Any())
+        if (handler.Phrases.Count == 0)
             phrase = handler.DefaultPhrase;
         else if (this.LogTechnicalDetailsForBrokenMods && result == InstructionHandleResult.NotCompatible)
             phrase = "\n - " + string.Join(";\n - ", handler.Phrases.OrderBy(p => p, StringComparer.OrdinalIgnoreCase));

@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using StardewModdingAPI.Enums;
+using StardewModdingAPI.Framework.Extensions;
 using StardewModdingAPI.Internal;
 using StardewModdingAPI.Android.Threading;
 using StardewModdingAPI.Utilities;

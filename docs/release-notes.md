@@ -1,8 +1,26 @@
 ← [README](README.md)
 
 # Release notes
+## Upcoming release
+* For players:
+  * Improved performance.
+  * Improved error message when a mod is blocked by Windows Smart App Control.
+  * Improved translations. Thanks to To2morrow (updated Korean)!
+  * Migrated to the revamped malware blacklist.
+  * Fixed rare edge case where a mod blacklist update could fail.
+
+* For mod authors:
+  * Added OS metrics to the [metrics API](technical/web.md#modsmetrics).
+
+* For the web UI:
+  * Added [mod stats page](https://smapi.io/stats) (see [announcement](https://www.patreon.com/pathoschild/posts/new-mod-dataset-161970558)).
+  * Deprecated the [mod compatibility list](https://smapi.io/stats) (see [announcement](https://www.patreon.com/pathoschild/posts/162629586)).
+
+* For tool maintainers:
+  * Added the [open mod dataset](https://github.com/Pathoschild/StardewModDataset).
+
 ## 4.5.2
-Released 14 March 2026 for Stardew Valley 1.6.14 or later.
+Released 14 March 2026 for Stardew Valley 1.6.14 or later. See [build attestation](https://github.com/Pathoschild/SMAPI/attestations/21366863).
 
 * For players:
   * Improved performance a bit.

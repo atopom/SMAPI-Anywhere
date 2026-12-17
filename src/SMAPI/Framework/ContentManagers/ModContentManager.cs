@@ -12,6 +12,7 @@ using Microsoft.Xna.Framework.Graphics;
 using SkiaSharp;
 using StardewModdingAPI.Framework.Content;
 using StardewModdingAPI.Framework.Exceptions;
+using StardewModdingAPI.Framework.Extensions;
 using StardewModdingAPI.Framework.Reflection;
 using StardewModdingAPI.Toolkit.Serialization;
 using StardewModdingAPI.Toolkit.Utilities;
@@ -312,8 +313,13 @@ internal sealed partial class ModContentManager : BaseContentManager
     /// <exception cref="SContentLoadException">The <typeparamref name="TAsset"/> is not compatible with any of the <paramref name="validTypes"/>.</exception>
     private void AssertValidType<TAsset>(IAssetName assetName, FileInfo file, params Type[] validTypes)
     {
-        if (!validTypes.Any(validType => validType.IsAssignableFrom(typeof(TAsset))))
-            this.ThrowLoadError(assetName, ContentLoadErrorType.InvalidData, $"can't read file with extension '{file.Extension}' as type '{typeof(TAsset)}'; must be type '{string.Join("' or '", validTypes.Select(p => p.FullName))}'.");
+        foreach (Type type in validTypes)
+        {
+            if (type.IsAssignableFrom(typeof(TAsset)))
+                return;
+        }
+
+        this.ThrowLoadError(assetName, ContentLoadErrorType.InvalidData, $"can't read file with extension '{file.Extension}' as type '{typeof(TAsset)}'; must be type '{string.Join("' or '", validTypes.Select(p => p.FullName))}'.");
     }
 
     /// <summary>Throw an error which indicates that an asset couldn't be loaded.</summary>

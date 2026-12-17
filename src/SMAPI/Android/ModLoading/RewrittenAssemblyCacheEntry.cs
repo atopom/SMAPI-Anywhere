@@ -1,7 +1,7 @@
 #if SMAPI_FOR_ANDROID
 using System;
 using Newtonsoft.Json;
-using StardewModdingAPI.Toolkit.Framework.ModData;
+using StardewModdingAPI.Toolkit.Framework.BundledModData;
 
 namespace StardewModdingAPI.Android.ModLoading;
 

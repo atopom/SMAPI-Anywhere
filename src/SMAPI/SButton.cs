@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Microsoft.Xna.Framework.Input;
 using StardewValley;
 
@@ -602,100 +601,102 @@ public static class SButtonExtensions
     /*********
     ** Public methods
     *********/
-    /// <summary>Get the <see cref="SButton"/> equivalent for the given button.</summary>
-    /// <param name="key">The keyboard button to convert.</param>
-    public static SButton ToSButton(this Keys key)
-    {
-        return (SButton)key;
-    }
+        /// <summary>Get the <see cref="SButton"/> equivalent for the given button.</summary>
+        public static SButton ToSButton(this Keys key) {
+            return (SButton)key;
+        }
+    
 
-    /// <summary>Get the <see cref="SButton"/> equivalent for the given button.</summary>
-    /// <param name="key">The controller button to convert.</param>
-    public static SButton ToSButton(this Buttons key)
-    {
-        return (SButton)(SButtonExtensions.ControllerOffset + key);
-    }
+        /// <summary>Get the <see cref="SButton"/> equivalent for the given button.</summary>
+        public static SButton ToSButton(this Buttons key) {
+            return (SButton)(SButtonExtensions.ControllerOffset + key);
+        }
+    
 
-    /// <summary>Get the <see cref="SButton"/> equivalent for the given button.</summary>
-    /// <param name="input">The Stardew Valley button to convert.</param>
-    public static SButton ToSButton(this InputButton input)
-    {
-        // derived from InputButton constructors
-        if (input.mouseLeft)
-            return SButton.MouseLeft;
-        if (input.mouseRight)
-            return SButton.MouseRight;
-        return input.key.ToSButton();
-    }
+        /// <summary>Get the <see cref="SButton"/> equivalent for the given button.</summary>
+        public static SButton ToSButton(this InputButton input) {
+            // derived from InputButton constructors
+            if (input.mouseLeft)
+                return SButton.MouseLeft;
+            if (input.mouseRight)
+                return SButton.MouseRight;
+            return input.key.ToSButton();
+        }
+    
 
-    /// <summary>Get the <see cref="Keys"/> equivalent for the given button.</summary>
-    /// <param name="input">The button to convert.</param>
-    /// <param name="key">The keyboard equivalent.</param>
-    /// <returns>Returns whether the value was converted successfully.</returns>
-    public static bool TryGetKeyboard(this SButton input, out Keys key)
-    {
-        if (Enum.IsDefined(typeof(Keys), (int)input))
-        {
+        /// <summary>Get the <see cref="Keys"/> equivalent for the given button.</summary>
+        /// <param name="key">The keyboard equivalent.</param>
+        /// <returns>Returns whether the value was converted successfully.</returns>
+        public static bool TryGetKeyboard(this SButton input, out Keys key) {
             key = (Keys)input;
-            return true;
+            if (Enum.IsDefined(key))
+                return true;
+
+            key = Keys.None;
+            return false;
         }
 
-        key = Keys.None;
-        return false;
-    }
-
-    /// <summary>Get the <see cref="Buttons"/> equivalent for the given button.</summary>
-    /// <param name="input">The button to convert.</param>
-    /// <param name="button">The controller equivalent.</param>
-    /// <returns>Returns whether the value was converted successfully.</returns>
-    public static bool TryGetController(this SButton input, out Buttons button)
-    {
-        if (Enum.IsDefined(typeof(Buttons), (int)input - SButtonExtensions.ControllerOffset))
-        {
+        /// <summary>Get the <see cref="Buttons"/> equivalent for the given button.</summary>
+        /// <param name="button">The controller equivalent.</param>
+        /// <returns>Returns whether the value was converted successfully.</returns>
+        public static bool TryGetController(this SButton input, out Buttons button) {
             button = (Buttons)(input - SButtonExtensions.ControllerOffset);
-            return true;
+            if (Enum.IsDefined(button))
+                return true;
+
+            button = 0;
+            return false;
         }
 
-        button = 0;
-        return false;
-    }
+        /// <summary>Get the <see cref="InputButton"/> equivalent for the given button.</summary>
+        /// <param name="button">The Stardew Valley input button equivalent.</param>
+        /// <returns>Returns whether the value was converted successfully.</returns>
+        public static bool TryGetStardewInput(this SButton input, out InputButton button) {
+            // keyboard
+            if (input.TryGetKeyboard(out Keys key))
+            {
+                button = new InputButton(key);
+                return true;
+            }
 
-    /// <summary>Get the <see cref="InputButton"/> equivalent for the given button.</summary>
-    /// <param name="input">The button to convert.</param>
-    /// <param name="button">The Stardew Valley input button equivalent.</param>
-    /// <returns>Returns whether the value was converted successfully.</returns>
-    public static bool TryGetStardewInput(this SButton input, out InputButton button)
-    {
-        // keyboard
-        if (input.TryGetKeyboard(out Keys key))
-        {
-            button = new InputButton(key);
-            return true;
+            // mouse
+            if (input is SButton.MouseLeft or SButton.MouseRight)
+            {
+                button = new InputButton(mouseLeft: input == SButton.MouseLeft);
+                return true;
+            }
+
+            // not valid
+            button = default;
+            return false;
         }
 
-        // mouse
-        if (input is SButton.MouseLeft or SButton.MouseRight)
-        {
-            button = new InputButton(mouseLeft: input == SButton.MouseLeft);
-            return true;
+        /// <summary>Get whether the given button is equivalent to <see cref="Options.useToolButton"/>.</summary>
+        public static bool IsUseToolButton(this SButton input) {
+            if (input is SButton.ControllerX)
+                return true;
+
+            foreach (InputButton button in Game1.options.useToolButton)
+            {
+                if (button.ToSButton() == input)
+                    return true;
+            }
+
+            return false;
         }
 
-        // not valid
-        button = default;
-        return false;
-    }
+        /// <summary>Get whether the given button is equivalent to <see cref="Options.actionButton"/>.</summary>
+        public static bool IsActionButton(this SButton input) {
+            if (input is SButton.ControllerA)
+                return true;
 
-    /// <summary>Get whether the given button is equivalent to <see cref="Options.useToolButton"/>.</summary>
-    /// <param name="input">The button.</param>
-    public static bool IsUseToolButton(this SButton input)
-    {
-        return input == SButton.ControllerX || Game1.options.useToolButton.Any(p => p.ToSButton() == input);
-    }
+            foreach (InputButton button in Game1.options.actionButton)
+            {
+                if (button.ToSButton() == input)
+                    return true;
+            }
 
-    /// <summary>Get whether the given button is equivalent to <see cref="Options.actionButton"/>.</summary>
-    /// <param name="input">The button.</param>
-    public static bool IsActionButton(this SButton input)
-    {
-        return input == SButton.ControllerA || Game1.options.actionButton.Any(p => p.ToSButton() == input);
-    }
+            return false;
+        }
+    
 }
