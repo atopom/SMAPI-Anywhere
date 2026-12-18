@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
@@ -33,13 +33,13 @@ internal static class FashionSenseFix
 
             harmony.Patch(
                 AccessTools.Method(characterCustomizationPatchType, "Apply"),
-                prefix: AccessTools.Method(typeof(FashionSenseFix), nameof(PrefixApply))
+                prefix: new HarmonyMethod(AccessTools.Method(typeof(FashionSenseFix), nameof(PrefixApply)))
             );
 
-            var simpleSliderConstructor = simpleSliderType!.FirstConstructor(_ => true);
+            var simpleSliderConstructor = AccessTools.FirstConstructor(simpleSliderType!, _ => true);
             harmony.Patch(
                 simpleSliderConstructor,
-                postfix: AccessTools.Method(typeof(FashionSenseFix), nameof(PostfixSimpleSliderConstructor))
+                postfix: new HarmonyMethod(AccessTools.Method(typeof(FashionSenseFix), nameof(PostfixSimpleSliderConstructor)))
             );
 
             monitor.Log("successfully FashionSense ModFix");

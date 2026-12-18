@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using HarmonyLib;
 using Mono.Cecil;
@@ -46,7 +46,7 @@ internal static class FarmTypeManagerFix
         var applyPatchMethod = AccessTools.Method(optimizeMonsterCodePatcher, "ApplyPatch");
         harmony.Patch(
             original: applyPatchMethod,
-            prefix: AccessTools.Method(typeof(FarmTypeManagerFix), nameof(SkipApplyPatch))
+            prefix: new HarmonyMethod(AccessTools.Method(typeof(FarmTypeManagerFix), nameof(SkipApplyPatch)))
         );
 
         monitor.Log($"Applying Harmony patch \"{nameof(FarmTypeManagerFix)}\": prefixing SDV method \"Monster.findPlayer\".", LogLevel.Trace);

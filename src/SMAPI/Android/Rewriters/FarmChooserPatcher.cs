@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using HarmonyLib;
@@ -29,12 +29,12 @@ internal static class FarmChooserPatcher
             typeof(CharacterCustomization.Source), typeof(bool), typeof(bool)
         ]);
         harmony.Patch(constructor,
-            prefix: AccessTools.Method(typeof(FarmChooserPatcher), nameof(PrefixConstructor)),
-            postfix: AccessTools.Method(typeof(FarmChooserPatcher), nameof(PostfixConstructor)));
+            prefix: new HarmonyMethod(AccessTools.Method(typeof(FarmChooserPatcher), nameof(PrefixConstructor))),
+            postfix: new HarmonyMethod(AccessTools.Method(typeof(FarmChooserPatcher), nameof(PostfixConstructor))));
 
         var optionButtonClick = AccessTools.Method(typeof(MobileFarmChooser), "optionButtonClick");
         harmony.Patch(optionButtonClick,
-            prefix: AccessTools.Method(typeof(FarmChooserPatcher), nameof(PrefixOptionButtonClick)));
+            prefix: new HarmonyMethod(AccessTools.Method(typeof(FarmChooserPatcher), nameof(PrefixOptionButtonClick))));
 
         SCore.Instance.SMAPIMonitor.Log("FarmChooserPatcher patched");
     }

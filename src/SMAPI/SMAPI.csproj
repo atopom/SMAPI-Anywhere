@@ -44,8 +44,8 @@
 
   <ItemGroup>
     <PackageReference Include="DeepCloner" />
-    <PackageReference Include="Lib.Harmony" />
     <PackageReference Include="Mono.Cecil" />
+    <PackageReference Include="MonoMod.Common" />
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="NVorbis" />
     <PackageReference Include="Pathoschild.Http.FluentClient" />
@@ -64,26 +64,9 @@
     <Reference Include="Lidgren.Network">
       <HintPath>$(GamePath)\Lidgren.Network.dll</HintPath>
     </Reference>
+    <Reference Include="..\..\build\0Harmony.dll" Private="True" />
     <Reference Include="MonoGame.Framework">
       <HintPath>$(GamePath)\MonoGame.Framework.dll</HintPath>
-    </Reference>
-    <Reference Include="MonoMod.Backports">
-      <HintPath>..\MonoMod\MonoMod.Backports.dll</HintPath>
-    </Reference>
-    <Reference Include="MonoMod.Core">
-      <HintPath>..\MonoMod\MonoMod.Core.dll</HintPath>
-    </Reference>
-    <Reference Include="MonoMod.Iced">
-      <HintPath>..\MonoMod\MonoMod.Iced.dll</HintPath>
-    </Reference>
-    <Reference Include="MonoMod.ILHelpers">
-      <HintPath>..\MonoMod\MonoMod.ILHelpers.dll</HintPath>
-    </Reference>
-    <Reference Include="MonoMod.RuntimeDetour">
-      <HintPath>..\MonoMod\MonoMod.RuntimeDetour.dll</HintPath>
-    </Reference>
-    <Reference Include="MonoMod.Utils">
-      <HintPath>..\MonoMod\MonoMod.Utils.dll</HintPath>
     </Reference>
     <Reference Include="StardewValley">
       <HintPath>$(GamePath)\StardewValley.dll</HintPath>
@@ -103,7 +86,7 @@
 
   <ItemGroup>
     <Content Include="SMAPI.config.json" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="..\SMAPI.Web\wwwroot\SMAPI.metadata.json" Link="SMAPI.metadata.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="assets\SMAPI.metadata.json" Link="SMAPI.metadata.json" CopyToOutputDirectory="PreserveNewest" />
 
     <None Update="i18n\*" CopyToOutputDirectory="PreserveNewest" />
     <None Update="steam_appid.txt" CopyToOutputDirectory="PreserveNewest" />

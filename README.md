@@ -32,7 +32,7 @@ Android 端已实测的落点：游戏 1.6.15.x + 启动器 2.3.x，SMAPI API �
 
 本项目是**衍生作品**，遵守上游许可：
 
-- 来源：官方 [`Pathoschild/SMAPI`](https://github.com/Pathoschild/SMAPI)，基线提交 `821167e5`（2026-03-14），API 面 4.5.2
+- 来源：官方 [`Pathoschild/SMAPI`](https://github.com/Pathoschild/SMAPI)，基线提交 `821167e5`（2026-03-14），已追平上游 `develop` 至 `e5b8bf3d`，API 面 4.5.2
 - 安卓层：本项目自研，构思与设计见 [docs/android-architecture.md](docs/android-architecture.md)
 - 许可：**LGPL-3.0**（继承官方），见 [LICENSE.txt](LICENSE.txt)。**分发本项目的二进制（zip/dll）时必须同时提供对应源码**
 
@@ -54,6 +54,16 @@ $DOTNET_ROOT/dotnet build src/SMAPI/SMAPI.csproj -c Android \
 - `-c Android` 不能省，默认的 `Debug` / `Release` 是桌面构建
 - 不传 `AndroidSdkDirectory` 会报 `XA5300: The Android SDK directory could not be found`
 - 构建机与游戏程序集版本要对得上，否则重写器会在运行时找不到符号
+
+### 第三方依赖
+
+依赖姿态与官方 SMAPI 保持一致，不引入来源不明的二进制：
+
+- Harmony 用仓库内 `build/0Harmony.dll`（2.2.2，与上游同源文件校验和一致），不走 `Lib.Harmony` NuGet（该包是内嵌 MonoMod 的 merged 版，会与 SMAPI 自管的 MonoMod 版本冲突）
+- MonoMod 用 `MonoMod.Common` NuGet 包，版本锁定在 `src/Directory.Packages.props`
+- 全部第三方组件的版本、许可与来源见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+
+部署到设备时，`0Harmony.dll` 与 `MonoMod.Common.dll` 必须进 `smapi-internal`（见 `build/deploy-local-smapi.targets`），只替换 `StardewModdingAPI.dll` 会因版本不匹配启动失败。
 
 ## 技术结构
 

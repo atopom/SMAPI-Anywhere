@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
@@ -49,7 +49,7 @@ internal static class SpaceCoreFix
             var modEntry = modAssembly.GetType("SpaceCore.SpaceCore");
             AndroidBootstrap.HarmonyInstance!.Patch(
                 original: AccessTools.Method(modEntry, "GatherLocals"),
-                prefix: AccessTools.Method(typeof(SpaceCoreFix), nameof(PrefixGatherLocals))
+                prefix: new HarmonyMethod(AccessTools.Method(typeof(SpaceCoreFix), nameof(PrefixGatherLocals)))
             );
             monitor.Log("Disable GatherLocals()");
         }
