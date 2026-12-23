@@ -48,7 +48,7 @@ $DOTNET_ROOT/dotnet build src/SMAPI/SMAPI.csproj -c Android \
   -p:JavaSdkDirectory=/path/to/jdk-17/Contents/Home
 ```
 
-产物：`src/SMAPI/bin/Android/StardewModdingAPI.dll`。
+产物：`src/SMAPI/bin/ARM64/Android/StardewModdingAPI.dll`。
 
 注意：
 - `-c Android` 不能省，默认的 `Debug` / `Release` 是桌面构建

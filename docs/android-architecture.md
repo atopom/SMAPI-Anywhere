@@ -73,7 +73,7 @@ $DOTNET_ROOT/dotnet build src/SMAPI/SMAPI.csproj -c Android \
   -p:JavaSdkDirectory=/path/to/jdk-17/Contents/Home
 ```
 
-产物为 `src/SMAPI/bin/Android/StardewModdingAPI.dll`，与启动器一起打进 zip。
+产物为 `src/SMAPI/bin/ARM64/Android/StardewModdingAPI.dll`，与启动器一起打进 zip。
 
 ## 已知限制
 
